@@ -275,6 +275,14 @@ const applicationController = {
    */
   confirmation: (req, res) => {
     const application_id = req.query.id
+    if (
+      !req.session.appId ||
+      (typeof application_id !== 'string' && typeof application_id !== 'number') ||
+      String(application_id) !== String(req.session.appId)
+    ) {
+      sails.log.error('User not authorised to view this application')
+      return res.view('500', {})
+    }
     const application_reference = req.query.appReference
     async.series(
       {
@@ -319,8 +327,8 @@ const applicationController = {
         PostageDetails: (callback) => {
           sequelize
             .query(
-              `SELECT * FROM "PostagesAvailable" pa join "UserPostageDetails" upd on pa.id=upd.postage_available_id where upd.application_id='${application_id}'`,
-              { type: sequelize.QueryTypes.SELECT },
+              'SELECT * FROM "PostagesAvailable" pa join "UserPostageDetails" upd on pa.id=upd.postage_available_id where upd.application_id=:application_id',
+              { replacements: { application_id }, type: sequelize.QueryTypes.SELECT },
             )
             .then((results) => {
               let postDeets = null
@@ -338,7 +346,8 @@ const applicationController = {
 
         totalPricePaid: (callback) => {
           sequelize
-            .query(`SELECT * FROM "UserDocumentCount" udc where udc.application_id='${application_id}'`, {
+            .query('SELECT * FROM "UserDocumentCount" udc where udc.application_id=:application_id', {
+              replacements: { application_id },
               type: sequelize.QueryTypes.SELECT,
             })
             .then((results) => {
@@ -358,8 +367,8 @@ const applicationController = {
         documentsSelected: (callback) => {
           sequelize
             .query(
-              `SELECT * FROM "UserDocuments" ud join "AvailableDocuments" ad on ud.doc_id=ad.doc_id where ud.application_id='${application_id}'`,
-              { type: sequelize.QueryTypes.SELECT },
+              'SELECT * FROM "UserDocuments" ud join "AvailableDocuments" ad on ud.doc_id=ad.doc_id where ud.application_id=:application_id',
+              { replacements: { application_id }, type: sequelize.QueryTypes.SELECT },
             )
             .then((results) => {
               let selectedDocDeets = null
