@@ -436,6 +436,13 @@ const businessApplicationController = {
       return res.redirect(`/session-expired?LoggedIn=${!!req.cookies.LoggedIn}`)
     } else {
       const application_id = req.query.id
+      if (
+        (typeof application_id !== 'string' && typeof application_id !== 'number') ||
+        String(application_id) !== String(req.session.appId)
+      ) {
+        sails.log.error('User not authorised to view this application')
+        return res.view('500', {})
+      }
       const application_reference = req.query.appReference
       async.series(
         {
@@ -491,7 +498,8 @@ const businessApplicationController = {
 
           Receipt: (callback) => {
             sequelize
-              .query(`SELECT * FROM "UserDocumentCount" udc where udc.application_id='${application_id}'`, {
+              .query('SELECT * FROM "UserDocumentCount" udc where udc.application_id=:application_id', {
+                replacements: { application_id },
                 type: sequelize.QueryTypes.SELECT,
               })
               .then((results) => {
