@@ -9,7 +9,16 @@ describe('Confirmation application access', () => {
 
   beforeEach(() => {
     query = vi.spyOn(models.sequelize, 'query').mockResolvedValue([{ doc_count: 2 }])
-    vi.spyOn(models.Application, 'findOne').mockResolvedValue({ serviceType: 1, unique_app_id: 'ref' })
+    vi.spyOn(models.Application, 'findOne').mockResolvedValue({
+      serviceType: 1,
+      unique_app_id: 'ref',
+      submitted: 'queued',
+    })
+    vi.spyOn(models.ApplicationPaymentDetails, 'findOne').mockResolvedValue({
+      payment_complete: true,
+      payment_status: 'AUTHORISED',
+    })
+    vi.stubGlobal('EmailService', { submissionConfirmation: vi.fn() })
     vi.spyOn(models.UsersBasicDetails, 'findOne').mockResolvedValue({ email: 'test@example.com' })
     vi.spyOn(models.AdditionalApplicationInfo, 'findOne').mockResolvedValue({ user_ref: 'customer' })
     vi.spyOn(userModels.User, 'findOne').mockResolvedValue({ id: 1, email: 'test@example.com' })
@@ -19,6 +28,7 @@ describe('Confirmation application access', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   for (const [name, controller] of [
@@ -72,6 +82,50 @@ describe('Confirmation application access', () => {
         expect(queries.some((sql) => sql.includes('"UserPostageDetails"'))).toBe(true)
         expect(queries.some((sql) => sql.includes('"UserDocuments"'))).toBe(true)
       }
+    })
+
+    it.each([
+      null,
+      { payment_complete: false, payment_status: 'AUTHORISED' },
+      { payment_complete: true, payment_status: 'FAILED' },
+      { payment_complete: true, payment_status: null },
+    ])(`${name} rejects confirmation without persisted payment authorization: %j`, async (payment) => {
+      models.ApplicationPaymentDetails.findOne.mockResolvedValue(payment)
+      const req = {
+        query: { id: '123', appReference: 'ref' },
+        session: { appId: 123, appSubmittedStatus: true },
+      }
+      const res = { view: vi.fn() }
+
+      await controller.confirmation(req, res)
+
+      expect(res.view).toHaveBeenCalledWith('500', {})
+      expect(query).not.toHaveBeenCalled()
+      expect(EmailService.submissionConfirmation).not.toHaveBeenCalled()
+    })
+
+    it(`${name} rejects a paid draft without sending a success email`, async () => {
+      models.Application.findOne.mockResolvedValue({ submitted: 'draft' })
+      const req = { query: { id: '123' }, session: { appId: 123 } }
+      const res = { view: vi.fn() }
+
+      await controller.confirmation(req, res)
+
+      expect(res.view).toHaveBeenCalledWith('500', {})
+      expect(query).not.toHaveBeenCalled()
+      expect(EmailService.submissionConfirmation).not.toHaveBeenCalled()
+    })
+
+    it(`${name} fails closed when the payment lookup fails`, async () => {
+      models.ApplicationPaymentDetails.findOne.mockRejectedValue(new Error('Payment database unavailable'))
+      const req = { query: { id: '123' }, session: { appId: 123 } }
+      const res = { view: vi.fn(), serverError: vi.fn() }
+
+      await controller.confirmation(req, res)
+
+      expect(res.serverError).toHaveBeenCalledOnce()
+      expect(query).not.toHaveBeenCalled()
+      expect(EmailService.submissionConfirmation).not.toHaveBeenCalled()
     })
   }
 
