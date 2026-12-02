@@ -15,7 +15,7 @@ To get a local copy up and running follow these simple steps.
 
 ### Prerequisites
 - Get added to the team KeyBase to access .env files
-- Node 12.18
+- Node 26.13.1 (selected by `.nvmrc`)
 - Clone:
   - https://github.com/UKForeignOffice/loi-address-service
   - https://github.com/UKForeignOffice/loi-application-service
@@ -66,9 +66,12 @@ From Keybase, drop each services .env file into the root of the appropriate repo
 
 Install node modules in each repo
 
-`npm i`
+```sh
+nvm use
+npm ci
+```
 
-_NOTE: If you are using an M1 Mac you'll have to install node-sass via Rosetta_
+This service uses Dart Sass (`sass`), not `node-sass`; no Rosetta installation is required.
 
 ### Running
 
