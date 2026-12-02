@@ -5,6 +5,7 @@
 const UserModels = require('../userServiceModels/models.js')
 const HelperService = require('../services/HelperService')
 const ValidationService = require('../services/ValidationService')
+const SubmissionService = require('../services/SubmissionService')
 const UserDocumentCount = require('../models/index').UserDocumentCount
 const AdditionalApplicationInfo = require('../models/index').AdditionalApplicationInfo
 const Application = require('../models/index').Application
@@ -428,7 +429,7 @@ const businessApplicationController = {
       })
   },
 
-  confirmation: (req, res) => {
+  confirmation: async (req, res) => {
     if (!req.session.appId) {
       //IF YOU'VE GOT HERE AND YOUR SESSION IS NO LONGER AVAILABLE
       //DISPLAY THE SESSION EXPIRED PAGE
@@ -442,6 +443,19 @@ const businessApplicationController = {
       ) {
         sails.log.error('User not authorised to view this application')
         return res.view('500', {})
+      }
+      try {
+        const application = await Application.findOne({ where: { application_id } })
+        if (
+          !SubmissionService.hasBeenQueued(application) ||
+          !(await SubmissionService.hasAuthorisedPayment(application_id))
+        ) {
+          sails.log.error(`${application_id} - confirmation rejected: application not queued or payment not authorised`)
+          return res.view('500', {})
+        }
+      } catch (error) {
+        sails.log.error('Error checking business confirmation eligibility:', { error })
+        return res.serverError()
       }
       const application_reference = req.query.appReference
       async.series(

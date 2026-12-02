@@ -7,10 +7,13 @@ const eAppSubmittedController = require('./EAppSubmittedController')
 const helptext = require('../../config/helptext')
 const HelperService = require('../services/HelperService')
 const ValidationService = require('../services/ValidationService')
+const SubmissionService = require('../services/SubmissionService')
 const sequelize = require('../models/index').sequelize
 const AdditionalApplicationInfo = require('../models/index').AdditionalApplicationInfo
 const Application = require('../models/index').Application
 const ApplicationPaymentDetails = require('../models/index').ApplicationPaymentDetails
+const ExportedApplicationData = require('../models/index').ExportedApplicationData
+const ExportedEAppData = require('../models/index').ExportedEAppData
 const UsersBasicDetails = require('../models/index').UsersBasicDetails
 
 const applicationController = {
@@ -227,42 +230,48 @@ const applicationController = {
     // This prevents users tampering with the URL
     // to render other user's application info
     const { appId } = req.session
-    if (id.toString() !== appId.toString()) {
+    if (!appId || (typeof id !== 'string' && typeof id !== 'number') || String(id) !== String(appId)) {
       sails.log.error('User not authorised to view this application')
       return res.view('500', {})
     }
 
     sails.log.info(`${id} - attempting to submit application`)
-    Application.findOne({
+    return Application.findOne({
       where: {
         application_id: id,
       },
     })
-      .then((application) => {
-        if (application !== null) {
-          sails.log.info(`${id} - has returned from Gov Pay`)
-          if (application.submitted === 'draft') {
-            sails.log.info(`${id} - has not been submitted previously`)
-            sails.log.info(`${id} - exporting app data`)
-            applicationController.exportAppData(req, application)
-          } else {
-            sails.log.info(`${id} - has been submitted previously`)
-          }
-          if (application.serviceType === 1) {
-            sails.log.info(`${id} - displaying standard confirmation page to user`)
-            return applicationController.confirmation(req, res)
-          } else if (application.serviceType === 4) {
-            sails.log.info(`${id} - displaying eApostille confirmation page to user`)
-            return eAppSubmittedController.addDocsAndRenderPage(req, res)
-          } else {
-            const businessApplicationController = require('./BusinessApplicationController')
-            sails.log.info(`${id} - displaying business confirmation page to user`)
-            return businessApplicationController.confirmation(req, res)
-          }
+      .then(async (application) => {
+        if (!application || !(await SubmissionService.hasAuthorisedPayment(id))) {
+          sails.log.error(`${id} - submission rejected: application missing or payment not authorised`)
+          return res.view('500', {})
+        }
+        sails.log.info(`${id} - has returned from Gov Pay`)
+        if (application.submitted === 'draft') {
+          sails.log.info(`${id} - has not been submitted previously`)
+          sails.log.info(`${id} - exporting app data`)
+          await applicationController.exportAppData(req, application)
+        } else if (!SubmissionService.hasBeenQueued(application)) {
+          sails.log.error(`${id} - submission rejected: invalid submission state`)
+          return res.view('500', {})
+        } else {
+          sails.log.info(`${id} - has been submitted previously`)
+        }
+        if (application.serviceType === 1) {
+          sails.log.info(`${id} - displaying standard confirmation page to user`)
+          return applicationController.confirmation(req, res)
+        } else if (application.serviceType === 4) {
+          sails.log.info(`${id} - displaying eApostille confirmation page to user`)
+          return eAppSubmittedController.addDocsAndRenderPage(req, res)
+        } else {
+          const businessApplicationController = require('./BusinessApplicationController')
+          sails.log.info(`${id} - displaying business confirmation page to user`)
+          return businessApplicationController.confirmation(req, res)
         }
       })
       .catch((error) => {
         sails.log.error(`${id} - has encountered an error`, error)
+        return res.serverError()
       })
   },
 
@@ -273,7 +282,7 @@ const applicationController = {
    * @param res {Array} - response object
    * @return res.view
    */
-  confirmation: (req, res) => {
+  confirmation: async (req, res) => {
     const application_id = req.query.id
     if (
       !req.session.appId ||
@@ -282,6 +291,19 @@ const applicationController = {
     ) {
       sails.log.error('User not authorised to view this application')
       return res.view('500', {})
+    }
+    try {
+      const application = await Application.findOne({ where: { application_id } })
+      if (
+        !SubmissionService.hasBeenQueued(application) ||
+        !(await SubmissionService.hasAuthorisedPayment(application_id))
+      ) {
+        sails.log.error(`${application_id} - confirmation rejected: application not queued or payment not authorised`)
+        return res.view('500', {})
+      }
+    } catch (error) {
+      sails.log.error('Error checking application confirmation eligibility:', { error })
+      return res.serverError()
     }
     const application_reference = req.query.appReference
     async.series(
@@ -460,47 +482,50 @@ const applicationController = {
    * @param req {Array} - request object
    * @return send to rabbitmq response
    */
-  exportAppData: (req, application) => {
+  exportAppData: async (req, application) => {
     const appId = req.query.id
 
     // Validate the appId to ensure it is a valid number
     if (!appId || Number.isNaN(Number(appId))) {
       sails.log.error('Invalid appId provided')
-      return
+      throw new Error('Invalid appId provided')
     }
 
+    if (!(await SubmissionService.hasAuthorisedPayment(appId))) {
+      throw new Error(`${appId} - export rejected: payment not authorised`)
+    }
     const isEApp = application.serviceType === 4
     const storedProdToUse = isEApp ? 'populate_exportedeApostilleAppdata' : 'populate_exportedapplicationdata'
 
     // Call PostgreSQL stored procedure using a parameterized query
     sails.log.info(`${appId} - exporting app data`)
-    sequelize
-      .query(`SELECT * FROM ${storedProdToUse}(:appId)`, {
-        replacements: { appId: appId },
-        type: sequelize.QueryTypes.SELECT,
-      })
-      .then(() => {
-        sails.log.info('Application export to exports table completed.')
-        Application.update(
-          {
-            submitted: 'queued',
-          },
-          {
-            where: {
-              application_id: appId,
-            },
-          },
-        )
-          .then(() => {
-            sails.log.info(`queued ${appId}`)
-          })
-          .catch((error) => {
-            sails.log.error('Error updating application status:', { error })
-          })
-      })
-      .catch((error) => {
-        sails.log.error('Error exporting application data:', { error })
-      })
+    const results = await sequelize.query(`SELECT * FROM ${storedProdToUse}(:appId) AS exported`, {
+      replacements: { appId: appId },
+      type: sequelize.QueryTypes.SELECT,
+    })
+    const exportModel = isEApp ? ExportedEAppData : ExportedApplicationData
+    const alreadyExported =
+      results.length === 1 &&
+      results[0].exported === 0 &&
+      (await exportModel.findOne({ where: { application_id: appId } }))
+    if (results.length !== 1 || (results[0].exported !== 1 && !alreadyExported)) {
+      throw new Error(`${appId} - application export did not create a row`)
+    }
+    sails.log.info('Application export to exports table completed.')
+    const [queued] = await Application.update(
+      {
+        submitted: 'queued',
+      },
+      {
+        where: {
+          application_id: appId,
+        },
+      },
+    )
+    if (queued !== 1) {
+      throw new Error(`${appId} - application was not queued`)
+    }
+    sails.log.info(`queued ${appId}`)
   },
 }
 module.exports = applicationController
