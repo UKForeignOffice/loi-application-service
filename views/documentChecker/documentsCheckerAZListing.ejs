@@ -88,8 +88,8 @@
                                             }
                                         }
                                     %>
-                                    <a id="add_<%= filtered_documents[i].doc_id %>" onclick="return addLink(event, '<%= filtered_documents[i].doc_id %>', 'az', '<%= search_term %>');" href="/add-document/<%=filtered_documents[i].doc_id%>?searchTerm=<%= search_term%>" class="add_text govuk-link <% if (selected) { %>hidden<% } %>">Select</a>
-                                    <a id="remove_<%= filtered_documents[i].doc_id %>" onclick="return removeLink(event, '<%= filtered_documents[i].doc_id %>', 'az', '<%= search_term %>');" href="/remove-document/<%=filtered_documents[i].doc_id%>?searchTerm=<%= search_term%>" class="remove_text govuk-link <% if (!selected) { %>hidden<% } %>">Remove</a>
+                                    <a id="add_<%= filtered_documents[i].doc_id %>" data-doc-id="<%= filtered_documents[i].doc_id %>" data-search-term="<%= search_term %>" onclick="return addLink(event, this.getAttribute('data-doc-id'), 'az', encodeURIComponent(this.getAttribute('data-search-term')));" href="/add-document/<%=filtered_documents[i].doc_id%>?searchTerm=<%= encodeURIComponent(search_term)%>" class="add_text govuk-link <% if (selected) { %>hidden<% } %>">Select</a>
+                                    <a id="remove_<%= filtered_documents[i].doc_id %>" data-doc-id="<%= filtered_documents[i].doc_id %>" data-search-term="<%= search_term %>" onclick="return removeLink(event, this.getAttribute('data-doc-id'), 'az', encodeURIComponent(this.getAttribute('data-search-term')));" href="/remove-document/<%=filtered_documents[i].doc_id%>?searchTerm=<%= encodeURIComponent(search_term)%>" class="remove_text govuk-link <% if (!selected) { %>hidden<% } %>">Remove</a>
                                 </td>
                             </tr>
                         <% } %>

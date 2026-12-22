@@ -33,22 +33,16 @@
                             }
                         }
                     %>
-                    <a id="add_<%= filtered_documents[i].doc_id %>" onclick="return addLink(
-                            event,
-                            '<%= filtered_documents[i].doc_id %>',
-                            '',
-                            '<%= encodeURIComponent(search_term) %>',
-                            '<%= sessionExpiry%>',
-                            '<%= filtered_documents[i].doc_title_start.trim() %>');"
+                    <a id="add_<%= filtered_documents[i].doc_id %>"
+                       data-doc-id="<%= filtered_documents[i].doc_id %>" data-search-term="<%= search_term %>"
+                       data-session-expiry="<%= sessionExpiry %>" data-doc-name="<%= filtered_documents[i].doc_title_start.trim() %>"
+                       onclick="return addLink(event, this.getAttribute('data-doc-id'), '', encodeURIComponent(this.getAttribute('data-search-term')), this.getAttribute('data-session-expiry'), this.getAttribute('data-doc-name'));"
                        href="/add-document/<%= filtered_documents[i].doc_id%>?searchTerm=<%= encodeURIComponent(search_term)%>" class="add_text govuk-link <% if (selected) {%>hidden<%}%>" >Select <span class="govuk-visually-hidden"><%= filtered_documents[i].doc_title_start.trim() %></span></a>
 
-                    <a id="remove_<%= filtered_documents[i].doc_id %>"  onclick="return removeLink(
-                            event,
-                            '<%= filtered_documents[i].doc_id %>',
-                            '',
-                            '<%= encodeURIComponent(search_term) %>',
-                            '<%= sessionExpiry%>',
-                            '<%= filtered_documents[i].doc_title_start.trim() %>');"
+                    <a id="remove_<%= filtered_documents[i].doc_id %>"
+                       data-doc-id="<%= filtered_documents[i].doc_id %>" data-search-term="<%= search_term %>"
+                       data-session-expiry="<%= sessionExpiry %>" data-doc-name="<%= filtered_documents[i].doc_title_start.trim() %>"
+                       onclick="return removeLink(event, this.getAttribute('data-doc-id'), '', encodeURIComponent(this.getAttribute('data-search-term')), this.getAttribute('data-session-expiry'), this.getAttribute('data-doc-name'));"
                        href="/remove-document/<%= filtered_documents[i].doc_id%>?searchTerm=<%= encodeURIComponent(search_term)%>" class="remove_text govuk-link <% if (!selected) {%>hidden<%}%>" >Remove <span class="textindent"><%= filtered_documents[i].doc_title_start.trim() %> from your selection</span></a>
                 </td>
             </tr>
