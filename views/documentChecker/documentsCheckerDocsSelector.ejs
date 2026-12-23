@@ -9,8 +9,10 @@
 <%
 var sessionExpiry = new Date(session).toUTCString();
 %>
-<script>var sessionExpiry = new Date("<%= session%>").toUTCString();
-    var search_history = ("null<%= search_history%>").split(",");
+<div id="document-search-state" hidden data-session="<%= session %>" data-search-history="<%= search_history %>"></div>
+<script>var documentSearchState = document.getElementById("document-search-state");
+    var sessionExpiry = new Date(documentSearchState.getAttribute("data-session")).toUTCString();
+    var search_history = ("null" + documentSearchState.getAttribute("data-search-history")).split(",");
 </script>
 
 <div class="inner_header <%if (!user_data.loggedIn){%>no-user-signed-in<%}%>" >

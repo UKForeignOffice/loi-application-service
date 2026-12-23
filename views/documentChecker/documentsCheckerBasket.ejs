@@ -20,11 +20,9 @@
                     <%= selected_docs.documents[i].doc_title_start%>
                     <br>
                     <a class="govuk-link" id="remove_link_<%= selected_docs.documents[i].doc_id%>"
-                       onclick="return removeLink(event,
-                               '<%= selected_docs.documents[i].doc_id%>',
-                               '<%= source%>', '<%= search_term%>',
-                               '',
-                               '<%= selected_docs.documents[i].doc_title_start.trim() %>');"
+                       data-doc-id="<%= selected_docs.documents[i].doc_id %>" data-source="<%= source %>"
+                       data-search-term="<%= search_term %>" data-doc-name="<%= selected_docs.documents[i].doc_title_start.trim() %>"
+                       onclick="return removeLink(event, this.getAttribute('data-doc-id'), this.getAttribute('data-source'), encodeURIComponent(this.getAttribute('data-search-term')), '', this.getAttribute('data-doc-name'));"
                        href="/remove-document/<%= selected_docs.documents[i].doc_id%>?source=<%= source%>&searchTerm=<%= encodeURIComponent(search_term)%>">
                         Remove<span class="govuk-visually-hidden"> <%= selected_docs.documents[i].doc_title_start%> from your selection</span> </a>
                 </td>
